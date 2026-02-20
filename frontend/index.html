@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+    <title>OpenTelemetry Demo - Frontend</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 800px;
+            width: 100%;
+            padding: 40px;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .controls {
+            margin-bottom: 30px;
+        }
+
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 14px 32px;
+            font-size: 16px;
+            font-weight: 600;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .output {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 20px;
+            min-height: 200px;
+        }
+
+        .output h2 {
+            color: #333;
+            font-size: 18px;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #667eea;
+        }
+
+        .output-content {
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            line-height: 1.6;
+            color: #495057;
+        }
+
+        .trace-info {
+            background: white;
+            border-left: 4px solid #667eea;
+            padding: 12px;
+            margin-bottom: 15px;
+            border-radius: 4px;
+        }
+
+        .trace-info strong {
+            color: #667eea;
+            display: inline-block;
+            width: 120px;
+        }
+
+        .log-entry {
+            background: white;
+            padding: 10px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+            border-left: 3px solid #28a745;
+        }
+
+        .error {
+            color: #dc3545;
+            background: #f8d7da;
+            border-left: 4px solid #dc3545;
+            padding: 12px;
+            border-radius: 4px;
+            margin-top: 10px;
+        }
+
+        .loading {
+            color: #667eea;
+            font-style: italic;
+        }
+
+        .placeholder {
+            color: #adb5bd;
+            text-align: center;
+            padding: 40px 20px;
+            font-style: italic;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>🔭 OpenTelemetry Distributed Tracing Demo</h1>
+        <p class="subtitle">Demonstrating trace context propagation from browser to .NET backend</p>
+
+        <div class="controls">
+            <button id="callApiBtn"
+                    onclick="callApi()">
+                Call .NET API with Trace Context
+            </button>
+        </div>
+
+        <div class="output">
+            <h2>Response from Backend</h2>
+            <div id="outputContent"
+                 class="output-content">
+                <div class="placeholder">
+                    Click the button above to send a traced request to the .NET backend
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configuration - update this to match your .NET backend URL
+        const API_URL = 'http://localhost:5000/api/trace'; // Update as needed
+
+        // Generate a random trace ID (128-bit hex)
+        function generateTraceId() {
+            const bytes = new Uint8Array(16);           // 16 bytes
+            crypto.getRandomValues(bytes);               // Random values
+            return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+            // Each byte becomes 2 hex chars → 16 bytes × 2 = 32 characters
+        }
+
+        // Generate a random span ID (64-bit hex)
+        function generateSpanId() {
+            const bytes = new Uint8Array(8);
+            crypto.getRandomValues(bytes);
+            return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+        }
+
+        // Create W3C traceparent header
+        // Format: version-traceId-spanId-flags
+        function createTraceParent() {
+            const version = '00';
+            const traceId = generateTraceId();
+            const spanId = generateSpanId();
+            const flags = '01'; // sampled
+
+            return {
+                header: `${version}-${traceId}-${spanId}-${flags}`,
+                traceId: traceId,
+                spanId: spanId
+            };
+        }
+
+        async function callApi() {
+            const button = document.getElementById('callApiBtn');
+            const output = document.getElementById('outputContent');
+
+            // Disable button during request
+            button.disabled = true;
+
+            // Show loading state
+            output.innerHTML = '<div class="loading">Sending request to backend...</div>';
+
+            try {
+                // Generate trace context
+                const trace = createTraceParent();
+
+                console.log('Sending request with traceparent:', trace.header);
+
+                // Make the fetch request with traceparent header
+                const response = await fetch(API_URL, {
+                    method: 'GET',
+                    headers: {
+                        'traceparent': trace.header,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+
+                const data = await response.json();
+
+                // Display the results
+                displayResults(data, trace);
+
+            } catch (error) {
+                console.error('Error calling API:', error);
+                output.innerHTML = `
+                    <div class="error">
+                        <strong>Error:</strong> ${error.message}
+                        <br><br>
+                        Make sure your .NET backend is running on ${API_URL}
+                    </div>
+                `;
+            } finally {
+                // Re-enable button
+                button.disabled = false;
+            }
+        }
+
+        function displayResults(data, trace) {
+            const output = document.getElementById('outputContent');
+
+            // Build the HTML output
+            let html = `
+                <div class="trace-info">
+                    <strong>Sent Trace ID:</strong> ${trace.traceId}<br>
+                    <strong>Sent Span ID:</strong> ${trace.spanId}
+                </div>
+            `;
+
+            // Display backend trace information
+            if (data.traceId) {
+                html += `
+                    <div class="trace-info">
+                        <strong>Backend Trace ID:</strong> ${data.traceId}<br>
+                        <strong>Backend Span ID:</strong> ${data.spanId || 'N/A'}<br>
+                        <strong>Parent Span ID:</strong> ${data.parentSpanId || 'N/A'}<br>
+                        <strong>Activity Name:</strong> ${data.activityName || 'N/A'}
+                    </div>
+                `;
+
+                // Verify trace propagation
+                if (data.traceId.toLowerCase() === trace.traceId.toLowerCase()) {
+                    html += `
+                        <div class="trace-info" style="border-left-color: #28a745;">
+                            <strong style="color: #28a745;">✓ Trace Context Propagated Successfully!</strong><br>
+                            Frontend and backend are part of the same distributed trace.
+                        </div>
+                    `;
+                } else {
+                    html += `
+                        <div class="error">
+                            <strong>⚠ Trace Mismatch!</strong><br>
+                            Backend trace ID doesn't match the sent trace ID.
+                        </div>
+                    `;
+                }
+            }
+
+            // Display logs if available
+            if (data.logs && data.logs.length > 0) {
+                html += '<h3 style="margin-top: 20px; margin-bottom: 10px; color: #333;">Activity Logs:</h3>';
+                data.logs.forEach(log => {
+                    html += `<div class="log-entry">${escapeHtml(log)}</div>`;
+                });
+            }
+
+            // Display any additional data
+            if (data.additionalData) {
+                html += '<h3 style="margin-top: 20px; margin-bottom: 10px; color: #333;">Additional Data:</h3>';
+                html += `<pre style="background: white; padding: 10px; border-radius: 4px; overflow-x: auto;">${escapeHtml(JSON.stringify(data.additionalData, null, 2))}</pre>`;
+            }
+
+            output.innerHTML = html;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+
+</html>

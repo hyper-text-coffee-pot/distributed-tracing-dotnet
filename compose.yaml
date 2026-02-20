@@ -1,0 +1,31 @@
+services:
+  # Frontend - nginx serving the HTML/JS client
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "8080:80"
+    container_name: otel-frontend
+    depends_on:
+      - backend
+    networks:
+      - otel-network
+
+  # Backend - .NET Web API
+  backend:
+    build:
+      context: ./backend/OpenTelemetry
+      dockerfile: Dockerfile
+    ports:
+      - "5000:8080"
+    container_name: otel-backend
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_HTTP_PORTS=8080
+    networks:
+      - otel-network
+
+networks:
+  otel-network:
+    driver: bridge

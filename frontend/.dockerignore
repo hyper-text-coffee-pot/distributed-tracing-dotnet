@@ -1,0 +1,15 @@
+# Ignore spec and documentation files
+SPEC.md
+README.md
+
+# Ignore git files
+.git
+.gitignore
+
+# Ignore IDE files
+.vs
+.vscode
+*.suo
+*.user
+
+# Only include index.html in the build
